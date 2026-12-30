@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simple Terraria-like Game</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+    }
+    canvas {
+      display: block;
+      background: linear-gradient(to bottom, #87CEEB, #4682B4); /* Sky gradient */
+    }
+    .info {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      color: white;
+      font-size: 16px;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <div class="info" id="info">Health: ❤️ 100 | Inventory: []</div>
+  <canvas id="gameCanvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Set canvas size to full screen
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    // Camera setup
+    const camera = {
+      x: 0,
+      y: 0
+    };
+
+    // Game variables
+    const player = {
+      x: 50,
+      y: 0, // Will be set after world generation
+      width: 30,
+      height: 40,
+      color: 'red',
+      speed: 5,
+      velocityY: 0,
+      isJumping: false,
+      health: 100,
+      inventory: []
+    };
+
+    const gravity = 0.7;
+    const keys = {};
+
+    // World setup
+    const blockSize = 40;
+    const worldWidth = 50;
+    const worldHeight = 15;
+    const world = [];
+
+    // Generate world with trees
+    for (let x = 0; x < worldWidth; x++) {
+      world[x] = [];
+      for (let y = 0; y < worldHeight; y++) {
+        if (y >= worldHeight - 3) {
+          world[x][y] = 'dirt';
+        } else if (y === worldHeight - 4) {
+          world[x][y] = 'grass';
+        } else if (y === worldHeight - 5 && Math.random() < 0.1) {
+          world[x][y] = 'tree'; // Randomly place trees
+        } else {
+          world[x][y] = null;
+        }
+      }
+    }
+
+    // Set player start position
+    player.y = worldHeight * blockSize - 100;
+
+    // Draw a block
+    function drawBlock(x, y, type) {
+      const screenX = x * blockSize - camera.x;
+      const screenY = y * blockSize - camera.y;
+
+      switch (type) {
+        case 'grass':
+          ctx.fillStyle = '#228B22';
+          ctx.fillRect(screenX, screenY, blockSize, blockSize);
+          break;
+        case 'dirt':
+          ctx.fillStyle = '#8B4513';
+          ctx.fillRect(screenX, screenY, blockSize, blockSize);
+          break;
+        case 'tree':
+          // Tree trunk (brown)
+          ctx.fillStyle = '#8B4513';
+          ctx.fillRect(screenX, screenY + blockSize, blockSize, blockSize * 2);
+          // Tree leaves (green)
+          ctx.fillStyle = '#228B22';
+          ctx.fillRect(screenX, screenY, blockSize, blockSize);
+          break;
+      }
+    }
+
+    // Draw the world
+    function drawWorld() {
+      for (let x = 0; x < worldWidth; x++) {
+        for (let y = 0; y < worldHeight; y++) {
+          if (world[x][y]) {
+            drawBlock(x, y, world[x][y]);
+          }
+        }
+      }
+    }
+
+    // Draw the player
+    function drawPlayer() {
+      ctx.fillStyle = player.color;
+      ctx.fillRect(player.x - camera.x, player.y - camera.y, player.width, player.height);
+    }
+
+    // Update player physics
+    function updatePlayer() {
+      player.velocityY += gravity;
+      player.y += player.velocityY;
+
+      // Collision with ground
+      const bottom = Math.floor((player.y + player.height) / blockSize);
+      const left = Math.floor(player.x / blockSize);
+      const right = Math.floor((player.x + player.width) / blockSize);
+
+      if (player.y + player.height > canvas.height || 
+          (world[left] && world[left][bottom]) || 
+          (world[right] && world[right][bottom])) {
+        player.y = bottom * blockSize - player.height;
+        player.velocityY = 0;
+        player.isJumping = false;
+      }
+
+      // Prevent player from going above world
+      if (player.y < 0) {
+        player.y = 0;
+        player.velocityY = 0;
+      }
+
+      // Horizontal movement
+      if (keys['ArrowLeft']) player.x -= player.speed;
+      if (keys['ArrowRight']) player.x += player.speed;
+
+      // Jump
+      if (keys['Space'] && !player.isJumping) {
+        player.velocityY = -12;
+        player.isJumping = true;
+      }
+
+      // Keep player within bounds
+      player.x = Math.max(0, Math.min(worldWidth * blockSize - player.width, player.x));
+    }
+
+    // Handle block interaction
+    function handleBlockInteraction() {
+      const mouseX = Math.floor((mouse.x + camera.x) / blockSize);
+      const mouseY = Math.floor((mouse.y + camera.y) / blockSize);
+
+      if (mouse.clicked && world[mouseX] && world[mouseX][mouseY]) {
+        world[mouseX][mouseY] = null; // Remove block
+      } else if (mouse.rightClicked && !world[mouseX][mouseY]) {
+        world[mouseX][mouseY] = 'dirt'; // Place block
+      }
+    }
+
+    // Update camera position
+    function updateCamera() {
+      camera.x = Math.min(Math.max(player.x - canvas.width / 2 + player.width / 2, 0), worldWidth * blockSize - canvas.width);
+      camera.y = Math.min(Math.max(player.y - canvas.height / 2 + player.height / 2, 0), worldHeight * blockSize - canvas.height);
+    }
+
+    // Mouse handling
+    const mouse = { x: 0, y: 0, clicked: false, rightClicked: false };
+    canvas.addEventListener('mousemove', (e) => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 0) mouse.clicked = true;
+      if (e.button === 2) mouse.rightClicked = true;
+    });
+    canvas.addEventListener('mouseup', () => {
+      mouse.clicked = false;
+      mouse.rightClicked = false;
+    });
+
+    // Game loop
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      drawWorld();
+      updatePlayer();
+      drawPlayer();
+      handleBlockInteraction();
+      updateCamera();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Key listeners
+    window.addEventListener('keydown', (e) => keys[e.key] = true);
+    window.addEventListener('keyup', (e) => keys[e.key] = false);
+
+    // Start the game
+    gameLoop();
+  </script>
+</body>
+</html>
